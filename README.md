@@ -2,7 +2,18 @@
 
 Kernel Guard is a planned observe-only Linux security monitor. It aims to turn selected kernel events into local JSON logs that operators can inspect or forward to other tools.
 
-**Status:** Design stage. This repository contains the project plan only; there is no monitor to build or run yet.
+**Status:** The read-only kernel capability probe is available. It does not load eBPF, attach a tracepoint, or collect events.
+
+## Run the kernel probe
+
+On Linux with Go 1.26 or newer, run from the repository root:
+
+```sh
+go run ./cmd/kernel-guard
+go test ./...
+```
+
+The probe calls `uname(2)` for the kernel release and machine architecture. It reads one byte from `/sys/kernel/btf/vmlinux` and checks for readable `sched_process_exec` metadata in tracefs, with a fallback to the legacy debugfs path. No `sudo` is needed. Missing or inaccessible metadata describes what the current process can see at those paths, not whether the kernel supports the feature. A readable file does not prove eBPF can be loaded or attached.
 
 ## First milestone
 
