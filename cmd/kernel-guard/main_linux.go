@@ -12,7 +12,7 @@ import (
 	"github.com/khizarulhaq/kernel-guard/internal/kernel"
 )
 
-const usage = "Usage: kernel-guard [watch-exec]"
+const usage = "Usage: kernel-guard [watch-exec [--json]]"
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -25,14 +25,12 @@ func run(args []string) error {
 	if len(args) == 0 {
 		return runProbe()
 	}
-	if len(args) == 1 {
-		switch args[0] {
-		case "watch-exec":
-			return runWatchExec()
-		case "-h", "--help":
-			fmt.Println(usage)
-			return nil
-		}
+	if args[0] == "watch-exec" {
+		return runWatchExec(args[1:])
+	}
+	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help") {
+		fmt.Println(usage)
+		return nil
 	}
 	return errors.New(usage)
 }
@@ -52,12 +50,14 @@ func runProbe() error {
 	return nil
 }
 
-func runWatchExec() error {
+func runWatchExec(args []string) error {
+	emit, err := watchExecOutput(args, os.Stdout)
+	if err != nil {
+		return err
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	return execwatch.Watch(ctx, func(event execwatch.Event) error {
-		_, err := fmt.Printf("exec pid=%d comm=%q\n", event.PID, event.Comm)
-		return err
-	})
+	return execwatch.Watch(ctx, emit)
 }
