@@ -14,21 +14,23 @@ func TestDecodeEvent(t *testing.T) {
 		name string
 		comm string
 		want string
+		uid  uint32
 	}{
-		{"zero-padded name", "sleep\x00", "sleep"},
-		{"bytes after terminator", "sh\x00ignore", "sh"},
-		{"no terminator", "1234567890123456", "1234567890123456"},
+		{"zero-padded name", "sleep\x00", "sleep", 1000},
+		{"bytes after terminator", "sh\x00ignore", "sh", 0},
+		{"no terminator", "1234567890123456", "1234567890123456", 0x01020304},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var raw [20]byte
+			var raw [24]byte
 			binary.NativeEndian.PutUint32(raw[:4], 4321)
-			copy(raw[4:], tc.comm)
+			copy(raw[4:20], tc.comm)
+			binary.NativeEndian.PutUint32(raw[20:], tc.uid)
 
 			got, err := decodeEvent(raw[:])
 			if err != nil {
 				t.Fatal(err)
 			}
-			if want := (Event{PID: 4321, Comm: tc.want}); got != want {
+			if want := (Event{PID: 4321, Comm: tc.want, UID: tc.uid}); got != want {
 				t.Errorf("decodeEvent() = %+v; want %+v", got, want)
 			}
 		})
@@ -36,7 +38,7 @@ func TestDecodeEvent(t *testing.T) {
 }
 
 func TestDecodeEventRejectsWrongLength(t *testing.T) {
-	for _, size := range []int{0, 19, 21} {
+	for _, size := range []int{0, 20, 23, 25} {
 		if _, err := decodeEvent(make([]byte, size)); err == nil {
 			t.Errorf("decodeEvent accepted a %d-byte record", size)
 		}

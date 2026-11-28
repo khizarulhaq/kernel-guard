@@ -10,7 +10,7 @@ const (
 	programName  = "watch_exec"
 	bufferSize   = 64 * 1024
 
-	// The eBPF program uses 20 bytes of scratch space, starting on an 8-byte boundary.
+	// The eBPF program uses 24 bytes of scratch space, starting on an 8-byte boundary.
 	eventStackOffset = -24
 )
 
@@ -42,7 +42,7 @@ func execInstructions() asm.Instructions {
 		asm.Mov.Imm(asm.R0, 0),
 		asm.StoreMem(asm.RFP, eventStackOffset, asm.R0, asm.DWord),
 		asm.StoreMem(asm.RFP, eventStackOffset+8, asm.R0, asm.DWord),
-		asm.StoreImm(asm.RFP, eventStackOffset+16, 0, asm.Word),
+		asm.StoreMem(asm.RFP, eventStackOffset+16, asm.R0, asm.DWord),
 
 		// Linux packs the process ID in the high 32 bits and the thread ID in the low 32 bits.
 		asm.FnGetCurrentPidTgid.Call(),
@@ -54,6 +54,11 @@ func execInstructions() asm.Instructions {
 		asm.Add.Imm(asm.R1, eventStackOffset+commOffset),
 		asm.Mov.Imm(asm.R2, commSize),
 		asm.FnGetCurrentComm.Call(),
+
+		// The helper packs the real UID into the low 32 bits and the GID into the high 32.
+		// A 32-bit store keeps only the UID.
+		asm.FnGetCurrentUidGid.Call(),
+		asm.StoreMem(asm.RFP, eventStackOffset+uidOffset, asm.R0, asm.Word),
 
 		// Publish: queue, record address, record length, and default flags.
 		// If the queue is full, the helper drops the record rather than waiting.
