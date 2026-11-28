@@ -25,6 +25,16 @@ Kernel notification → small eBPF program → shared queue → Go → terminal
 
 All source is Go. `cilium/ebpf` turns the Go instruction list into code the Linux kernel can load. The small kernel program puts the PID and short task name (`comm`) into a ring buffer, a fixed-size queue. The Go command reads that queue and prints each record. The task name can be truncated and isn't a full executable path. The watcher collects no arguments or environment variables. Events can be dropped if the queue fills; this version does not count drops.
 
+### JSON Lines output
+
+`watch-exec` prints human-readable text by default. Use `kernel-guard watch-exec --json` to write one JSON object per event to standard output:
+
+```json
+{"schema_version":1,"event":"exec","pid":1234,"comm":"sleep"}
+```
+
+`schema_version` identifies the record format. `event` is `exec` for a successful program execution, `pid` is the numeric process ID, and `comm` is the same short task name shown in text mode. Errors still go to standard error, so they do not become JSON records. The flag changes only how Go prints the data, not what the kernel collects or what permissions the watcher needs.
+
 ### Live smoke test (disposable Linux VM)
 
 Use a VM with eBPF ring buffer and tracepoint support. Build without `sudo`. Only run the watcher with elevated privileges on an approved test VM:
@@ -49,7 +59,7 @@ Look for `exec pid=<expected PID> comm="sleep"` among the system-wide events. Pr
 ## Roadmap
 
 1. Document kernel compatibility, toolchain requirements, and the privileges needed to load and attach the monitor.
-2. Validate live exec telemetry, then add structured logs, process lineage, and event-loss reporting.
+2. Validate live exec telemetry, then add process lineage and event-loss reporting.
 3. Add module load/unload and `ptrace` telemetry, distinguishing attempts from observed syscall results where possible.
 4. Add local rules, allowlists, packaging, and SIEM forwarding. Evaluate any BPF LSM enforcement separately from the monitor.
 
