@@ -2,7 +2,7 @@
 
 Kernel Guard is a planned observe-only Linux security monitor. It aims to turn selected kernel events into local JSON logs that operators can inspect or forward to other tools.
 
-**Status:** The read-only kernel capability probe is available. It does not load eBPF, attach a tracepoint, or collect events.
+**Status:** The default command is a read-only capability probe. The optional `watch-exec` command observes successful program executions without blocking them.
 
 ## Run the kernel probe
 
@@ -15,22 +15,41 @@ go test ./...
 
 The probe calls `uname(2)` for the kernel release and machine architecture. It reads one byte from `/sys/kernel/btf/vmlinux` and checks for readable `sched_process_exec` metadata in tracefs, with a fallback to the legacy debugfs path. No `sudo` is needed. Missing or inaccessible metadata describes what the current process can see at those paths, not whether the kernel supports the feature. A readable file does not prove eBPF can be loaded or attached.
 
-## First milestone
+## Watch successful program executions
 
-Capture successful process executions on a Linux test VM:
+`sched_process_exec` is a tracepoint: a notification the Linux kernel emits when a process successfully starts running a new program. It does not fire on failed attempts, and an existing process can exec a new program without changing its process ID (PID).
 
 ```text
-sched_process_exec → eBPF ring buffer → Go collector → JSON Lines
+Kernel notification → small eBPF program → shared queue → Go → terminal
 ```
 
-The eBPF program will use C, libbpf, and CO-RE on a supported BTF-enabled kernel. The `sched_process_exec` tracepoint reports successful executions, not failed attempts. Each record will include a monotonic timestamp, PID, parent PID, UID, and executable name. The parent PID is a snapshot, not a durable lineage identifier. The first version will not collect arguments or environment variables.
+All source is Go. `cilium/ebpf` turns the Go instruction list into code the Linux kernel can load. The small kernel program puts the PID and short task name (`comm`) into a ring buffer, a fixed-size queue. The Go command reads that queue and prints each record. The task name can be truncated and isn't a full executable path. The watcher collects no arguments or environment variables. Events can be dropped if the queue fills; this version does not count drops.
 
-The collector will expose a ring-buffer loss counter so dropped events are visible. Initial tests will use benign parent/child processes and bursts of executions on a disposable VM.
+### Live smoke test (disposable Linux VM)
+
+Use a VM with eBPF ring buffer and tracepoint support. Build without `sudo`. Only run the watcher with elevated privileges on an approved test VM:
+
+```sh
+build_dir=$(mktemp -d)
+go build -o "$build_dir/kernel-guard" ./cmd/kernel-guard
+sudo "$build_dir/kernel-guard" watch-exec
+```
+
+With the watcher running, use a second terminal:
+
+```sh
+/usr/bin/sleep 5 &
+child=$!
+printf 'Expected PID: %s\n' "$child"
+wait "$child"
+```
+
+Look for `exec pid=<expected PID> comm="sleep"` among the system-wide events. Press Ctrl+C in the watcher terminal to stop it and detach. `go test ./...` checks the event format and instruction encoding without privileges; it does not replace this live test.
 
 ## Roadmap
 
 1. Document kernel compatibility, toolchain requirements, and the privileges needed to load and attach the monitor.
-2. Validate observe-only process telemetry, attribution, and loss reporting.
+2. Validate live exec telemetry, then add structured logs, process lineage, and event-loss reporting.
 3. Add module load/unload and `ptrace` telemetry, distinguishing attempts from observed syscall results where possible.
 4. Add local rules, allowlists, packaging, and SIEM forwarding. Evaluate any BPF LSM enforcement separately from the monitor.
 
