@@ -14,6 +14,7 @@ type execJSONRecord struct {
 	Event         string `json:"event"`
 	PID           uint32 `json:"pid"`
 	Comm          string `json:"comm"`
+	UID           uint32 `json:"uid"`
 }
 
 // watchExecOutput selects an output format without starting the kernel watcher.
@@ -21,7 +22,7 @@ func watchExecOutput(args []string, out io.Writer) (func(execwatch.Event) error,
 	switch {
 	case len(args) == 0:
 		return func(event execwatch.Event) error {
-			_, err := fmt.Fprintf(out, "exec pid=%d comm=%q\n", event.PID, event.Comm)
+			_, err := fmt.Fprintf(out, "exec pid=%d comm=%q uid=%d\n", event.PID, event.Comm, event.UID)
 			return err
 		}, nil
 	case len(args) == 1 && args[0] == "--json":
@@ -32,6 +33,7 @@ func watchExecOutput(args []string, out io.Writer) (func(execwatch.Event) error,
 				Event:         "exec",
 				PID:           event.PID,
 				Comm:          event.Comm,
+				UID:           event.UID,
 			})
 		}, nil
 	default:

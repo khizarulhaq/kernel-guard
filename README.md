@@ -23,17 +23,17 @@ The probe calls `uname(2)` for the kernel release and machine architecture. It r
 Kernel notification → small eBPF program → shared queue → Go → terminal
 ```
 
-All source is Go. `cilium/ebpf` turns the Go instruction list into code the Linux kernel can load. The small kernel program puts the PID and short task name (`comm`) into a ring buffer, a fixed-size queue. The Go command reads that queue and prints each record. The task name can be truncated and isn't a full executable path. The watcher collects no arguments or environment variables. Events can be dropped if the queue fills; this version does not count drops.
+All source is Go. `cilium/ebpf` turns the Go instruction list into code the Linux kernel can load. The small kernel program puts the PID, short task name (`comm`), and numeric user ID (`uid`) into a ring buffer, a fixed-size queue. The Go command reads that queue and prints each record. `uid` is the process's real user ID in the host's initial user namespace, not its effective user ID, which is used in permission checks. The task name can be truncated and isn't a full executable path. The watcher collects no arguments or environment variables. Events can be dropped if the queue fills; this version does not count drops.
 
 ### JSON Lines output
 
 `watch-exec` prints human-readable text by default. Use `kernel-guard watch-exec --json` to write one JSON object per event to standard output:
 
 ```json
-{"schema_version":1,"event":"exec","pid":1234,"comm":"sleep"}
+{"schema_version":1,"event":"exec","pid":1234,"comm":"sleep","uid":1000}
 ```
 
-`schema_version` identifies the record format. `event` is `exec` for a successful program execution, `pid` is the numeric process ID, and `comm` is the same short task name shown in text mode. Errors still go to standard error, so they do not become JSON records. The flag changes only how Go prints the data, not what the kernel collects or what permissions the watcher needs.
+`schema_version` identifies the record format. `event` is `exec` for a successful program execution, `pid` is the numeric process ID, and `comm` is the same short task name shown in text mode. New records include `uid`; older version 1 records may omit it. A missing `uid` is not the same as `uid: 0` (root in the host's initial user namespace). Errors still go to standard error, so they do not become JSON records. The flag changes only how Go prints the data, not what the kernel collects or what permissions the watcher needs.
 
 ### Live smoke test (disposable Linux VM)
 
@@ -50,11 +50,11 @@ With the watcher running, use a second terminal:
 ```sh
 /usr/bin/sleep 5 &
 child=$!
-printf 'Expected PID: %s\n' "$child"
+printf 'Expected PID: %s, real UID: %s\n' "$child" "$(id -ru)"
 wait "$child"
 ```
 
-Look for `exec pid=<expected PID> comm="sleep"` among the system-wide events. Press Ctrl+C in the watcher terminal to stop it and detach. `go test ./...` checks the event format and instruction encoding without privileges; it does not replace this live test.
+Look for `exec pid=<expected PID> comm="sleep" uid=<expected UID>` among the system-wide events. Press Ctrl+C in the watcher terminal to stop it and detach. `go test ./...` checks the event format and instruction encoding without privileges; it does not replace this live test.
 
 ## Roadmap
 

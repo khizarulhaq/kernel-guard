@@ -15,10 +15,10 @@ func TestWatchExecTextOutput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := emit(execwatch.Event{PID: 1234, Comm: "sleep"}); err != nil {
+	if err := emit(execwatch.Event{PID: 1234, Comm: "sleep", UID: 1000}); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := out.String(), "exec pid=1234 comm=\"sleep\"\n"; got != want {
+	if got, want := out.String(), "exec pid=1234 comm=\"sleep\" uid=1000\n"; got != want {
 		t.Errorf("text output = %q, want %q", got, want)
 	}
 }
@@ -30,8 +30,8 @@ func TestWatchExecJSONLines(t *testing.T) {
 		t.Fatal(err)
 	}
 	events := []execwatch.Event{
-		{PID: 1234, Comm: "sleep"},
-		{PID: 5678, Comm: "a\n\"name\"\x1b"},
+		{PID: 1234, Comm: "sleep", UID: 1000},
+		{PID: 5678, Comm: "a\n\"name\"\x1b", UID: 0},
 	}
 	for _, event := range events {
 		if err := emit(event); err != nil {
@@ -45,13 +45,20 @@ func TestWatchExecJSONLines(t *testing.T) {
 	}
 	for i, want := range events {
 		var got struct {
-			Version int    `json:"schema_version"`
-			Event   string `json:"event"`
-			PID     uint32 `json:"pid"`
-			Comm    string `json:"comm"`
+			Version int     `json:"schema_version"`
+			Event   string  `json:"event"`
+			PID     uint32  `json:"pid"`
+			Comm    string  `json:"comm"`
+			UID     *uint32 `json:"uid"`
 		}
 		if err := json.Unmarshal(lines[i], &got); err != nil {
 			t.Fatalf("line %d: %v", i+1, err)
+		}
+		if got.UID == nil {
+			t.Fatalf("line %d: missing uid", i+1)
+		}
+		if *got.UID != want.UID {
+			t.Errorf("line %d: uid = %d, want %d", i+1, *got.UID, want.UID)
 		}
 		if got.Version != 1 || got.Event != "exec" || got.PID != want.PID || got.Comm != want.Comm {
 			t.Errorf("line %d: %+v, want version 1 exec with %+v", i+1, got, want)
